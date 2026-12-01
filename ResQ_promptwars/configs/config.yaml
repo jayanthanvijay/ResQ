@@ -1,0 +1,282 @@
+project:
+  name: ResQ
+  hazard: flood
+  mode: auto  # auto | demo | real
+
+aoi:
+  name: Darbhanga_Bihar_Flood_2024
+  region: Darbhanga District, Bihar, India
+  bbox: [85.85, 26.11, 85.94, 26.20]  # [west, south, east, north] ~8.9km x 10.0km
+  pre_event_dates: "2024-04-20/2024-06-15"
+  post_event_dates: "2024-09-25/2024-10-20"
+  preferred_pre_scene_id: "S2A_MSIL2A_20240501T044701_R076_T45RUK_20240501T102143"
+  preferred_post_scene_id: "S2B_MSIL2A_20241013T044659_R076_T45RUK_20241013T074307"
+  fallback_post_scene_id: "S2A_MSIL2A_20241018T044811_R076_T45RUK_20241018T080253"
+  event_date: "2024-10-13"
+  max_cloud_cover_pct: 30.0
+  min_plausible_flood_km2: 0.05
+  max_plausible_flood_km2: 85.0
+
+paths:
+  inputs_dir: inputs
+  raw_dir: data/raw
+  cache_dir: data/cache
+  demo_dir: data/demo
+  runs_dir: runs
+  tf_python: .venv-tf/bin/python
+
+uav:
+  frame_stride: 5
+  keyframe_stride: 30
+  conf_threshold: 0.25
+  iou_threshold: 0.45
+  imgsz: 640
+  tracker: bytetrack.yaml
+  use_sahi: false
+  demo_flight:
+    # Synthetic flight path over Darbhanga Bagmati/Kamla floodplain & urban edge (labelled simulated_demo)
+    start_lat: 26.145
+    start_lon: 85.875
+    end_lat: 26.165
+    end_lon: 85.905
+    alt_agl_m: 85.0
+    pitch_deg: -60.0
+    roll_deg: 0.0
+    fps: 10.0
+
+georef:
+  yaw_clockwise_from_north: true
+  gimbal_pitch_nadir_deg: -90.0
+  clock_offset_sec: 0.0
+  use_gcp_homography: false
+  default_camera:
+    # Assumed DJI-style wide-angle intrinsics for 1280x720 fallback when camera.yaml/EXIF absent (DEMO ASSUMPTION)
+    fx: 920.0
+    fy: 920.0
+    cx: 640.0
+    cy: 360.0
+    k1: 0.0
+    k2: 0.0
+    p1: 0.0
+    p2: 0.0
+    k3: 0.0
+  simulation_noise:
+    gnss_sigma_m: 1.5
+    alt_sigma_m: 1.0
+    yaw_sigma_deg: 1.5
+    pitch_sigma_deg: 0.8
+    roll_sigma_deg: 0.8
+    n_samples_per_bin: 200
+    altitudes_m: [50.0, 85.0, 120.0]
+    tilts_deg: [0.0, 20.0, 35.0]
+  target_mean_error_m: 10.0
+
+models:
+  uav_detector:
+    primary_candidates:
+      - dronefreak/visdrone-yolo11s
+      - dronefreak/visdrone-yolo26s
+      - dronefreak/visdrone-yolo11m
+      - dronefreak/visdrone-yolo26m
+    chosen_primary: dronefreak/visdrone-yolo11s
+    fallback_onnx: betty0/uav-traffic-vision
+    fallback_onnx_file: yolo26s_visdrone_640.onnx
+    last_resort: yolo11n.pt
+  uav_scene_segmenter:
+    enabled: true
+    zenodo_record: 7566797
+    model_file: floodnet_resunet_v7_fullmodel.h5
+    config_file: floodnet_resunet_v7.json
+    input_size: [768, 1024]
+    timeout_sec: 120
+  uav_damage_detector:
+    enabled: true
+    repo_id: dolphinium/rescuenet-damaged-building-detection
+    repo_type: space
+    weights_file: weights/best.pt
+    conf_threshold: 0.25
+  flood_source:
+    chain:
+      - prithvi
+      - ml4floods
+      - gfm
+      - classical
+      - simulated_demo
+    prithvi_repo: ibm-nasa-geospatial/Prithvi-EO-2.0-300M-TL-Sen1Floods11
+    ml4floods_repo: isp-uv-es/ml4floods
+    ml4floods_subpath: models/WF2_unetv2_bgriswirs
+    ndwi_threshold: 0.05
+    ndwi_low_threshold: 0.12
+    ndwi_high_threshold: 0.0
+  satellite_damage:
+    enabled: true
+    nadir_only: true
+    repo: azeldev/beaconGIS
+    release_tag: v1.0.0
+    fast_mode: true  # true = loc_best_fp16 + cls_best_fp16; false = 2-model ensemble
+  buildings:
+    primary: osm
+    geoai_gap_filler_enabled: false
+    geoai_repo: giswqs/whu-building-unetplusplus-efficientnet-b4
+
+damage:
+  building_overlap_threshold: 0.15
+  fusion_weights:
+    geometric: 0.45
+    uav: 0.35
+    satellite_xbd: 0.20
+
+spatial:
+  overpass_endpoints:
+    - https://overpass.private.coffee/api/interpreter
+    - https://overpass-api.de/api/interpreter
+    - https://overpass.kumi.systems/api/interpreter
+  road_speeds_kmh:  # DEMO ASSUMPTION (flooded edges are removed)
+    motorway: 60.0
+    trunk: 50.0
+    primary: 40.0
+    secondary: 30.0
+    tertiary: 22.0
+    residential: 15.0
+    unclassified: 15.0
+    service: 12.0
+    default: 15.0
+  bridge_buffer_m: 40.0
+
+prioritisation:
+  cell_size_m: 500.0
+  min_zones: 6
+  max_zones: 10
+  weights:
+    P: 0.30
+    D: 0.25
+    C: 0.20
+    U: 0.15
+    A: 0.10
+  urgency_rain_72h_norm_mm: 150.0  # DEMO ASSUMPTION
+  flood_growth_norm_pct: 50.0      # DEMO ASSUMPTION
+  displaced_fraction: 0.35         # DEMO ASSUMPTION
+
+resources:
+  depots:  # DEMO ASSUMPTION (placed on Darbhanga primary road network)
+    - id: depot_dmch
+      name: DMCH Medical & Rescue Staging
+      lat: 26.1355
+      lon: 85.8998
+    - id: depot_laheriasarai
+      name: Laheriasarai Logistics Depot
+      lat: 26.1210
+      lon: 85.8935
+  inventory:  # labelled simulated_demo / DEMO ASSUMPTION
+    - id: rescue_1
+      name: Rescue Team 1
+      type: rescue_team
+      depot_id: depot_laheriasarai
+      capacity: 1200.0
+      available: true
+    - id: rescue_2
+      name: Rescue Team 2
+      type: rescue_team
+      depot_id: depot_dmch
+      capacity: 1200.0
+      available: true
+    - id: rescue_3
+      name: Rescue Team 3
+      type: rescue_team
+      depot_id: depot_laheriasarai
+      capacity: 1200.0
+      available: true
+    - id: medical_1
+      name: Medical Team 1
+      type: medical_team
+      depot_id: depot_dmch
+      capacity: 800.0
+      available: true
+    - id: medical_2
+      name: Medical Team 2
+      type: medical_team
+      depot_id: depot_dmch
+      capacity: 800.0
+      available: true
+    - id: supply_1
+      name: Supply Vehicle 1
+      type: supply_vehicle
+      depot_id: depot_laheriasarai
+      capacity: 2000.0
+      available: true
+    - id: supply_2
+      name: Supply Vehicle 2
+      type: supply_vehicle
+      depot_id: depot_laheriasarai
+      capacity: 2000.0
+      available: true
+    - id: shelter_1
+      name: Temporary Shelter Unit 1
+      type: temp_shelter
+      depot_id: depot_dmch
+      capacity: 1500.0
+      available: true
+    - id: shelter_2
+      name: Temporary Shelter Unit 2
+      type: temp_shelter
+      depot_id: depot_laheriasarai
+      capacity: 1500.0
+      available: true
+  optional_equipment_types:
+    boat:
+      capacity: 600.0
+      requires_road_access: false
+    pump:
+      capacity: 1000.0
+      requires_road_access: true
+  suitability_weights:  # DEMO ASSUMPTION
+    rescue_team:
+      P: 0.40
+      D: 0.20
+      C: 0.15
+      U: 0.05
+      A: 0.20
+      requires_road_access: false
+    medical_team:
+      P: 0.25
+      D: 0.35
+      C: 0.35
+      U: 0.05
+      A: 0.00
+      requires_road_access: false
+    supply_vehicle:
+      P: 0.55
+      D: 0.15
+      C: 0.15
+      U: 0.15
+      A: 0.00
+      requires_road_access: true
+    temp_shelter:
+      P: 0.65
+      D: 0.20
+      C: 0.05
+      U: 0.10
+      A: 0.00
+      requires_road_access: true
+    boat:
+      P: 0.45
+      D: 0.10
+      C: 0.10
+      U: 0.15
+      A: 0.20
+      requires_road_access: false
+    pump:
+      P: 0.25
+      D: 0.35
+      C: 0.25
+      U: 0.15
+      A: 0.00
+      requires_road_access: true
+
+verification:
+  uav_sat_low_iou_threshold: 0.10
+  max_cloud_cover_optical_pct: 35.0
+  max_data_age_days: 90
+  stability_n_runs: 200
+  stability_perturb_frac: 0.20
+  max_rerun_per_stage: 1

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "resq"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "ResQ Agentic AI Disaster Assessment and Emergency Response Decision Support"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

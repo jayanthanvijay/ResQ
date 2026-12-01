@@ -1,0 +1,4 @@
+id,name,lat,lon,capacity,source_note
+sim_shelter_1,Darbhanga Station Relief Camp (Simulated),26.1538,85.8975,600,simulated_demo fallback if OSM shelters unavailable
+sim_shelter_2,Laheriasarai Ground Relief Camp (Simulated),26.1225,85.8942,800,simulated_demo fallback if OSM shelters unavailable
+sim_shelter_3,Kadirabad School Staging Camp (Simulated),26.1712,85.8915,500,simulated_demo fallback if OSM shelters unavailable
